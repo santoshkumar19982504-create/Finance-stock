@@ -1,0 +1,6 @@
+{
+  "name": "PulseTrade",
+  "description": "Daily stock buy and sell signal analyzer with technical indicator breakdowns, watchlists, and paper trading portfolio tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

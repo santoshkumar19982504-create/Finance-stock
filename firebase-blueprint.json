@@ -1,0 +1,171 @@
+{
+  "entities": {
+    "AccountProfile": {
+      "title": "AccountProfile",
+      "description": "User's paper trading cash balance and account baseline stored at /users/{userId}/profile/account.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "cashBalance": {
+          "type": "number",
+          "description": "Available virtual paper trading cash balance in USD."
+        },
+        "startingCash": {
+          "type": "number",
+          "description": "Initial virtual cash baseline in USD (immutable after creation)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "cashBalance", "startingCash", "createdAt", "updatedAt"]
+    },
+    "WatchlistItem": {
+      "title": "WatchlistItem",
+      "description": "Stock tracked on the user's watchlist with optional buy/sell alert targets and note.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "ticker": {
+          "type": "string",
+          "description": "Uppercase stock ticker symbol matching the document ID."
+        },
+        "targetBuyPrice": {
+          "type": "number",
+          "description": "Optional user-configured buy target price in USD."
+        },
+        "targetSellPrice": {
+          "type": "number",
+          "description": "Optional user-configured sell target price in USD."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional thesis or alert note (max 240 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "ticker", "createdAt", "updatedAt"]
+    },
+    "PortfolioHolding": {
+      "title": "PortfolioHolding",
+      "description": "Active paper trading position held by the user for a given ticker.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "ticker": {
+          "type": "string",
+          "description": "Uppercase stock ticker symbol matching the document ID."
+        },
+        "shares": {
+          "type": "number",
+          "description": "Number of shares currently held (> 0)."
+        },
+        "avgCost": {
+          "type": "number",
+          "description": "Weighted average entry price per share in USD (> 0)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "ticker", "shares", "avgCost", "createdAt", "updatedAt"]
+    },
+    "TradeRecord": {
+      "title": "TradeRecord",
+      "description": "Immutable paper trade execution record logged when a user places a buy or sell order.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "ticker": {
+          "type": "string",
+          "description": "Uppercase stock ticker symbol."
+        },
+        "side": {
+          "type": "string",
+          "enum": ["BUY", "SELL"],
+          "description": "Execution direction."
+        },
+        "shares": {
+          "type": "number",
+          "description": "Executed share quantity (> 0)."
+        },
+        "price": {
+          "type": "number",
+          "description": "Execution price per share in USD (> 0)."
+        },
+        "totalValue": {
+          "type": "number",
+          "description": "Total order notional value in USD (> 0)."
+        },
+        "signalAtTrade": {
+          "type": "string",
+          "enum": ["STRONG_BUY", "BUY", "HOLD", "SELL", "STRONG_SELL"],
+          "description": "Active quantitative signal label at the time of execution."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional trade journal rationale (max 240 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "ticker", "side", "shares", "price", "totalValue", "signalAtTrade", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/AccountProfile" },
+      "description": "Per-user paper trading cash account (docId must be 'account')."
+    },
+    "/users/{userId}/watchlist/{ticker}": {
+      "schema": { "$ref": "#/entities/WatchlistItem" },
+      "description": "Per-user watchlist stocks with optional price alerts and notes."
+    },
+    "/users/{userId}/holdings/{ticker}": {
+      "schema": { "$ref": "#/entities/PortfolioHolding" },
+      "description": "Per-user active paper portfolio holdings."
+    },
+    "/users/{userId}/trades/{tradeId}": {
+      "schema": { "$ref": "#/entities/TradeRecord" },
+      "description": "Per-user immutable paper trade execution history."
+    }
+  }
+}

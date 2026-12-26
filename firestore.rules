@@ -1,0 +1,159 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTicker(ticker) {
+      return ticker is string && ticker.size() >= 1 && ticker.size() <= 10 && ticker.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isValidSignal(signal) {
+      return signal in ['STRONG_BUY', 'BUY', 'HOLD', 'SELL', 'STRONG_SELL'];
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Helpers ---
+    function isValidAccountProfile(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.cashBalance is number && data.cashBalance >= 0 && data.cashBalance <= 100000000 &&
+             data.startingCash is number && data.startingCash >= 1000 && data.startingCash <= 100000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidWatchlistItem(data, userId, ticker) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.ticker is string &&
+             data.ticker == ticker &&
+             isValidTicker(data.ticker) &&
+             (!('targetBuyPrice' in data) || (data.targetBuyPrice is number && data.targetBuyPrice > 0 && data.targetBuyPrice <= 1000000)) &&
+             (!('targetSellPrice' in data) || (data.targetSellPrice is number && data.targetSellPrice > 0 && data.targetSellPrice <= 1000000)) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPortfolioHolding(data, userId, ticker) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.ticker is string &&
+             data.ticker == ticker &&
+             isValidTicker(data.ticker) &&
+             data.shares is number && data.shares > 0 && data.shares <= 1000000 &&
+             data.avgCost is number && data.avgCost > 0 && data.avgCost <= 1000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTradeRecord(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             isValidTicker(data.ticker) &&
+             data.side in ['BUY', 'SELL'] &&
+             data.shares is number && data.shares > 0 && data.shares <= 1000000 &&
+             data.price is number && data.price > 0 && data.price <= 1000000 &&
+             data.totalValue is number && data.totalValue > 0 && data.totalValue <= 100000000 &&
+             isValidSignal(data.signalAtTrade) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- Per-User Scoped Collections ---
+    match /users/{userId} {
+      // No root user document needed; subcollections carry explicit isolation rules.
+      allow read, write: if false;
+
+      match /profile/{docId} {
+        allow get: if isOwner(userId) && docId == 'account';
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         docId == 'account' &&
+                         incoming().keys().hasAll(['userId', 'cashBalance', 'startingCash', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'cashBalance', 'startingCash', 'createdAt', 'updatedAt']) &&
+                         isValidAccountProfile(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidAccountProfile(incoming(), userId) &&
+                         docId == 'account' &&
+                         incoming().userId == existing().userId &&
+                         incoming().startingCash == existing().startingCash &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'updatedAt']);
+        allow delete: if isOwner(userId) && docId == 'account';
+      }
+
+      match /watchlist/{ticker} {
+        allow get: if isOwner(userId) && isValidTicker(ticker);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidTicker(ticker) &&
+                         incoming().keys().hasAll(['userId', 'ticker', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'ticker', 'targetBuyPrice', 'targetSellPrice', 'note', 'createdAt', 'updatedAt']) &&
+                         isValidWatchlistItem(incoming(), userId, ticker);
+        allow update: if isOwner(userId) &&
+                         isValidWatchlistItem(incoming(), userId, ticker) &&
+                         isValidTicker(ticker) &&
+                         incoming().userId == existing().userId &&
+                         incoming().ticker == existing().ticker &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['targetBuyPrice', 'targetSellPrice', 'note', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidTicker(ticker);
+      }
+
+      match /holdings/{ticker} {
+        allow get: if isOwner(userId) && isValidTicker(ticker);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidTicker(ticker) &&
+                         incoming().keys().hasAll(['userId', 'ticker', 'shares', 'avgCost', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'ticker', 'shares', 'avgCost', 'createdAt', 'updatedAt']) &&
+                         isValidPortfolioHolding(incoming(), userId, ticker);
+        allow update: if isOwner(userId) &&
+                         isValidPortfolioHolding(incoming(), userId, ticker) &&
+                         isValidTicker(ticker) &&
+                         incoming().userId == existing().userId &&
+                         incoming().ticker == existing().ticker &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['shares', 'avgCost', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidTicker(ticker);
+      }
+
+      match /trades/{tradeId} {
+        allow get: if isOwner(userId) && isValidId(tradeId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(tradeId) &&
+                         incoming().keys().hasAll(['userId', 'ticker', 'side', 'shares', 'price', 'totalValue', 'signalAtTrade', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'ticker', 'side', 'shares', 'price', 'totalValue', 'signalAtTrade', 'note', 'createdAt']) &&
+                         isValidTradeRecord(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(tradeId);
+      }
+    }
+  }
+}
